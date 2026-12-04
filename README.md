@@ -28,16 +28,40 @@ flowchart LR
 | `GET /bookings/{id}` | Tra cứu trạng thái yêu cầu |
 | `GET /users/{userId}/bookings` | Liệt kê các yêu cầu đặt vé của người dùng |
 
-## Khung dự án Tuần 1
+## Chạy API sự kiện với PostgreSQL
 
-Ba project .NET 10 nằm trong `src/`. Các endpoint nghiệp vụ, PostgreSQL và RabbitMQ sẽ được tích hợp ở các bước tiếp theo.
+Yêu cầu .NET SDK 10 và Docker Engine. Từ thư mục gốc, chạy PostgreSQL 17 với dữ liệu mẫu. Mật khẩu dưới đây chỉ dùng cho môi trường phát triển cục bộ.
 
 ```powershell
+$dbScripts = (Resolve-Path .\database).Path
+docker run --name ticketing-postgres --rm -d -p 127.0.0.1:55432:5432 -e POSTGRES_DB=ticketing -e POSTGRES_USER=ticketing -e POSTGRES_PASSWORD=ticketing_dev --mount "type=bind,source=$dbScripts,target=/docker-entrypoint-initdb.d,readonly" postgres:17
+docker logs ticketing-postgres
+```
+
+Sau khi log báo hoàn tất khởi tạo và PostgreSQL sẵn sàng nhận kết nối, chạy API trong PowerShell:
+
+```powershell
+$env:ConnectionStrings__TicketDatabase = "Host=127.0.0.1;Port=55432;Database=ticketing;Username=ticketing;Password=ticketing_dev"
 dotnet build
 dotnet run --project src/Ticket.Api
+```
+
+Mở terminal khác để thử ba ca theo bài thực hành 2.2:
+
+```powershell
+curl.exe -i http://localhost:5080/events
+curl.exe -i http://localhost:5080/events/00000000-0000-0000-0000-000000000001
+curl.exe -i http://localhost:5080/events/00000000-0000-0000-0000-000000000999
+```
+
+Kết quả dự kiến lần lượt là `200 OK` với danh sách sự kiện, `200 OK` với sự kiện mẫu còn 120 vé và `404 Not Found` với mã lỗi `EVENT_NOT_FOUND`.
+
+Worker và Client đang ở bước khởi tạo. Có thể chạy từng project trong terminal riêng để kiểm tra khởi động:
+
+```powershell
 dotnet run --project src/Ticket.Worker
 dotnet run --project src/Ticket.Client
 ```
 
-Chạy từng lệnh `dotnet run` trong terminal riêng. API có endpoint `GET /` để kiểm tra tiến trình khởi động.
+Client gọi endpoint `GET /` để kiểm tra tiến trình API.
 Client mặc định gọi `http://localhost:5080`. Đặt biến môi trường `TICKET_API_URL` nếu chạy API ở địa chỉ khác.
