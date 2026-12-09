@@ -56,6 +56,31 @@ curl.exe -i http://localhost:5080/events/00000000-0000-0000-0000-000000000999
 
 Kết quả dự kiến lần lượt là `200 OK` với danh sách sự kiện, `200 OK` với sự kiện mẫu còn 120 vé và `404 Not Found` với mã lỗi `EVENT_NOT_FOUND`.
 
+## Thử tạo và tra cứu yêu cầu đặt vé
+
+Khi PostgreSQL và API đang chạy, mở PowerShell và dùng mã sự kiện, mã người dùng từ dữ liệu mẫu:
+
+```powershell
+$api = "http://localhost:5080"
+$userId = "00000000-0000-0000-0000-000000000101"
+$body = @{
+    eventId = "00000000-0000-0000-0000-000000000001"
+    userId = $userId
+    quantity = 2
+} | ConvertTo-Json
+
+$response = Invoke-WebRequest "$api/bookings" -Method Post -ContentType "application/json" -Body $body
+$response.StatusCode
+$booking = $response.Content | ConvertFrom-Json
+$booking
+Invoke-RestMethod "$api/bookings/$($booking.id)"
+Invoke-RestMethod "$api/users/$userId/bookings"
+```
+
+`POST /bookings` trả `201 Created` cùng header `Location` trỏ tới yêu cầu mới. Yêu cầu được lưu ở trạng thái `Pending` và chưa làm giảm số vé còn lại. Khâu gửi qua RabbitMQ và xác nhận vé sẽ được tích hợp sau.
+
+Thử đổi `quantity` thành `0` để kiểm tra phản hồi `400`. Mã sự kiện, người dùng hoặc yêu cầu đặt vé đúng định dạng nhưng không tồn tại trả `404`. Người dùng tồn tại chưa có yêu cầu nhận `200` với danh sách rỗng.
+
 Worker và Client đang ở bước khởi tạo. Có thể chạy từng project trong terminal riêng để kiểm tra khởi động:
 
 ```powershell

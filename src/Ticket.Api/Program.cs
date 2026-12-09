@@ -1,4 +1,5 @@
 using Npgsql;
+using Ticket.Api.Bookings;
 using Ticket.Api.Events;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,6 +11,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<EventQueries>();
+builder.Services.AddSingleton<BookingQueries>();
 
 var app = builder.Build();
 
@@ -28,4 +30,5 @@ events.MapGet("/{id:guid}", async (Guid id, EventQueries queries, CancellationTo
         : Results.Ok(ticketEvent);
 });
 
+app.MapBookingEndpoints();
 app.Run();
