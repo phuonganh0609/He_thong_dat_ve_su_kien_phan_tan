@@ -1,6 +1,7 @@
 using Npgsql;
 using Ticket.Api.Bookings;
 using Ticket.Api.Events;
+using Ticket.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("TicketDatabase");
@@ -12,6 +13,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<EventQueries>();
 builder.Services.AddSingleton<BookingQueries>();
+builder.Services.AddSingleton(BookingQueue.CreateConnectionFactory(builder.Configuration["RabbitMQ:Uri"]));
+builder.Services.AddHostedService<BookingDispatcher>();
 
 var app = builder.Build();
 

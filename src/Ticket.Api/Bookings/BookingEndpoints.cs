@@ -38,7 +38,7 @@ internal static class BookingEndpoints
         try
         {
             var booking = await queries.CreateAsync(request, cancellationToken);
-            return Results.Created($"/bookings/{booking.Id}", booking);
+            return Results.Accepted($"/bookings/{booking.Id}", booking);
         }
         catch (PostgresException exception) when (
             exception.SqlState == PostgresErrorCodes.ForeignKeyViolation

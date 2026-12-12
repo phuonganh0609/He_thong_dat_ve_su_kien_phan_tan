@@ -77,16 +77,29 @@ Invoke-RestMethod "$api/bookings/$($booking.id)"
 Invoke-RestMethod "$api/users/$userId/bookings"
 ```
 
-`POST /bookings` trả `201 Created` cùng header `Location` trỏ tới yêu cầu mới. Yêu cầu được lưu ở trạng thái `Pending` và chưa làm giảm số vé còn lại. Khâu gửi qua RabbitMQ và xác nhận vé sẽ được tích hợp sau.
+`POST /bookings` trả `202 Accepted` cùng header `Location` trỏ tới yêu cầu mới. API lưu yêu cầu `Pending` trước khi trả lời. Tiến trình nền gửi mã đặt vé qua RabbitMQ và chỉ ghi `dispatched_at` sau khi broker xác nhận. Nếu broker tạm dừng, yêu cầu vẫn có thể tra cứu và sẽ được gửi lại khi broker phục hồi.
 
 Thử đổi `quantity` thành `0` để kiểm tra phản hồi `400`. Mã sự kiện, người dùng hoặc yêu cầu đặt vé đúng định dạng nhưng không tồn tại trả `404`. Người dùng tồn tại chưa có yêu cầu nhận `200` với danh sách rỗng.
 
-Worker và Client đang ở bước khởi tạo. Có thể chạy từng project trong terminal riêng để kiểm tra khởi động:
+## Chạy RabbitMQ và Booking Worker
+
+Nếu đang dùng cơ sở dữ liệu tạo từ Tuần 3, chạy `database/003-booking-dispatch.sql` trên cơ sở dữ liệu đó trước khi khởi động API mới. Container PostgreSQL mới ở hướng dẫn trên tự chạy cả ba script.
 
 ```powershell
-dotnet run --project src/Ticket.Worker
-dotnet run --project src/Ticket.Client
+docker run --name ticketing-rabbitmq --rm -d -p 127.0.0.1:5672:5672 -e RABBITMQ_DEFAULT_USER=ticketing -e RABBITMQ_DEFAULT_PASS=ticketing_dev rabbitmq:4
 ```
 
-Client gọi endpoint `GET /` để kiểm tra tiến trình API.
+Đặt `RabbitMQ__Uri` trong terminal API trước khi chạy hoặc khởi động lại API. Trong terminal riêng, đặt cả hai biến dưới đây rồi chạy Worker:
+
+```powershell
+$env:RabbitMQ__Uri = "amqp://ticketing:ticketing_dev@127.0.0.1:5672"
+$env:ConnectionStrings__TicketDatabase = "Host=127.0.0.1;Port=55432;Database=ticketing;Username=ticketing;Password=ticketing_dev"
+dotnet run --project src/Ticket.Worker
+```
+
+Thử gửi một yêu cầu khi Worker chưa chạy, sau đó chạy Worker. Đối chiếu mã đặt vé giữa phản hồi HTTP, log `Published booking` của API và log `Received booking` của Worker. Worker xác nhận đã đọc yêu cầu từ PostgreSQL bằng ACK. Yêu cầu giữ trạng thái `Pending` và số vé giữ nguyên trong bản Tuần 4. RabbitMQ có thể giao lại thông điệp nếu tiến trình gặp lỗi, nên bước xác nhận vé ở Tuần 5 cần xử lý an toàn khi nhận lại cùng mã.
+
+Chạy `dotnet run --project src/Ticket.Client` để gọi `GET /` và kiểm tra tiến trình API.
+
+Các yêu cầu đã được Worker Tuần 4 đọc và ACK sẽ vẫn là `Pending` nhưng đã rời hàng đợi. Nếu tiếp tục dùng dữ liệu này ở Tuần 5, cần đưa các yêu cầu đó vào hàng đợi lại để Worker mới xác nhận vé.
 Client mặc định gọi `http://localhost:5080`. Đặt biến môi trường `TICKET_API_URL` nếu chạy API ở địa chỉ khác.

@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <ProjectReference Include="../Ticket.Messaging/Ticket.Messaging.csproj" />
   </ItemGroup>
 
 </Project>
