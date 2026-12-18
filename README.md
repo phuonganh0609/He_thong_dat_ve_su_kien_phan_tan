@@ -11,7 +11,7 @@ flowchart LR
     Worker --> DB
 ```
 
-## Luồng đặt vé dự kiến
+## Luồng đặt vé
 
 1. Client gửi mã sự kiện, mã người dùng và số lượng vé.
 2. API kiểm tra đầu vào, lưu yêu cầu ở trạng thái `Pending` và chuyển công việc xác nhận qua RabbitMQ.
@@ -83,7 +83,7 @@ Thử đổi `quantity` thành `0` để kiểm tra phản hồi `400`. Mã sự
 
 ## Chạy RabbitMQ và Booking Worker
 
-Nếu đang dùng cơ sở dữ liệu tạo từ Tuần 3, chạy `database/003-booking-dispatch.sql` trên cơ sở dữ liệu đó trước khi khởi động API mới. Container PostgreSQL mới ở hướng dẫn trên tự chạy cả ba script.
+Nếu nâng cấp cơ sở dữ liệu cũ, dừng API và Worker trước khi chạy các script còn thiếu theo thứ tự. Cơ sở dữ liệu Tuần 3 cần chạy `database/003-booking-dispatch.sql` rồi `database/004-requeue-pending-bookings.sql`. Cơ sở dữ liệu Tuần 4 chỉ cần chạy script 004 một lần khi nâng cấp. Script này đưa các yêu cầu `Pending` đã gửi trước đó trở lại luồng phát thông điệp. Container PostgreSQL mới tự chạy mọi script theo thứ tự.
 
 ```powershell
 docker run --name ticketing-rabbitmq --rm -d -p 127.0.0.1:5672:5672 -e RABBITMQ_DEFAULT_USER=ticketing -e RABBITMQ_DEFAULT_PASS=ticketing_dev rabbitmq:4
@@ -97,9 +97,14 @@ $env:ConnectionStrings__TicketDatabase = "Host=127.0.0.1;Port=55432;Database=tic
 dotnet run --project src/Ticket.Worker
 ```
 
-Thử gửi một yêu cầu khi Worker chưa chạy, sau đó chạy Worker. Đối chiếu mã đặt vé giữa phản hồi HTTP, log `Published booking` của API và log `Received booking` của Worker. Worker xác nhận đã đọc yêu cầu từ PostgreSQL bằng ACK. Yêu cầu giữ trạng thái `Pending` và số vé giữ nguyên trong bản Tuần 4. RabbitMQ có thể giao lại thông điệp nếu tiến trình gặp lỗi, nên bước xác nhận vé ở Tuần 5 cần xử lý an toàn khi nhận lại cùng mã.
+Thử gửi một yêu cầu khi Worker chưa chạy, sau đó chạy Worker. Đối chiếu mã đặt vé giữa phản hồi HTTP, log `Published booking` của API và log `Processed booking` của Worker.
+
+Worker khóa bản ghi yêu cầu bằng `SELECT ... FOR UPDATE` và xử lý trong một giao dịch PostgreSQL. Nếu còn đủ vé, Worker giảm số vé bằng câu lệnh UPDATE có điều kiện và chuyển yêu cầu sang `Confirmed`. Nếu thiếu vé, yêu cầu chuyển sang `Rejected`. Worker gửi ACK sau khi giao dịch đã commit. Thông điệp được giao lại cho một yêu cầu đã hoàn tất sẽ được ACK mà không trừ thêm vé.
+
+### Kiểm thử xác nhận vé
+
+Với cơ sở dữ liệu mẫu mới, sự kiện có mã kết thúc bằng `0001` có 120 vé. Dùng ví dụ POST ở trên để gửi hai yêu cầu, mỗi yêu cầu 80 vé, rồi tra cứu theo mã sau khi Worker xử lý. Một yêu cầu sẽ là `Confirmed`, yêu cầu còn lại là `Rejected` và sự kiện còn 40 vé. Có thể chạy hai tiến trình Worker để kiểm tra xử lý đồng thời.
 
 Chạy `dotnet run --project src/Ticket.Client` để gọi `GET /` và kiểm tra tiến trình API.
 
-Các yêu cầu đã được Worker Tuần 4 đọc và ACK sẽ vẫn là `Pending` nhưng đã rời hàng đợi. Nếu tiếp tục dùng dữ liệu này ở Tuần 5, cần đưa các yêu cầu đó vào hàng đợi lại để Worker mới xác nhận vé.
 Client mặc định gọi `http://localhost:5080`. Đặt biến môi trường `TICKET_API_URL` nếu chạy API ở địa chỉ khác.

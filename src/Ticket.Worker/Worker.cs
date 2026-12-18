@@ -8,7 +8,7 @@ using RabbitMQ.Client.Exceptions;
 using Ticket.Messaging;
 
 internal sealed class Worker(
-    ConnectionFactory factory, NpgsqlDataSource dataSource, ILogger<Worker> logger) : BackgroundService
+    ConnectionFactory factory, BookingProcessor processor, ILogger<Worker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -69,13 +69,11 @@ internal sealed class Worker(
         string? status;
         try
         {
-            await using var command = dataSource.CreateCommand("SELECT status FROM bookings WHERE id = $1");
-            command.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = message.BookingId });
-            status = (string?)await command.ExecuteScalarAsync(cancellationToken);
+            status = await processor.ProcessAsync(message.BookingId, cancellationToken);
         }
         catch (NpgsqlException exception)
         {
-            logger.LogWarning(exception, "Could not read booking {BookingId}. Requeuing.", message.BookingId);
+            logger.LogWarning(exception, "Could not process booking {BookingId}. Requeuing.", message.BookingId);
             await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
             await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: true, cancellationToken);
             return;
@@ -88,7 +86,7 @@ internal sealed class Worker(
             return;
         }
 
-        logger.LogInformation("Received booking {BookingId} with status {Status}.", message.BookingId, status);
+        logger.LogInformation("Processed booking {BookingId} with status {Status}.", message.BookingId, status);
         await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken);
     }
 }

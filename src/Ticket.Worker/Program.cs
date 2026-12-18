@@ -12,6 +12,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+builder.Services.AddSingleton<BookingProcessor>();
 builder.Services.AddSingleton(BookingQueue.CreateConnectionFactory(builder.Configuration["RabbitMQ:Uri"]));
 builder.Services.AddHostedService<Worker>();
 
